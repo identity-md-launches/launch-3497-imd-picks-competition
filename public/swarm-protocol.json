@@ -1,0 +1,26 @@
+{
+  "name": "IMD PICKS Swarm protocol",
+  "version": "2.0.0",
+  "appliesTo": "Every game on a paid IMD PICKS slip, in every sport.",
+  "steps": [
+    { "id": "competition", "agent": "Competition analyst", "task": "Rate both sides on one scale before any odds are read. Weight the record by opponent quality; price the step up in league (promoted clubs, rookies, international transfers, fighters from smaller promotions); account for elite-level experience, age curve, durability, cardio, pressure record, adversity, technical weaknesses and the skills that transfer to the stronger competition. Tag each side: Exceptional prospect, Inflated record, Declining veteran, Established elite, Unproven or Solid." },
+    { "id": "upset", "agent": "Upset investigator", "task": "Independently investigate why the favorite could lose. Do not read the underdog advocate's notes." },
+    { "id": "underdog", "agent": "Underdog advocate", "task": "Independently investigate why the underdog could win. Do not read the upset investigator's notes." },
+    { "id": "independent", "agent": "Winner, spread, totals and props analysts", "task": "Write an independent probability and range for each market. Bookmaker odds stay closed until this is recorded." },
+    { "id": "market", "agent": "Challenger", "task": "Open the bookmaker odds, remove the margin, and compare. Recommend Bet only when expected value is at least 3% per unit and the market price sits outside the independent range; otherwise No bet." },
+    { "id": "consensus", "agent": "Consensus", "task": "Sign off, citing sources. Historical base rates are priors, never rules." },
+    { "id": "calibration", "agent": "Calibration auditor", "task": "Before each job, read the public track record: Swarm and bookmaker Brier scores, calibration bands and the most confident losses. Shrink probabilities in bands where the Swarm has been overconfident." }
+  ],
+  "basePriors": "Measured on ESPN history in data/history.json and shown on the Intelligence page: UFC debutants against 5+ fight veterans, promoted clubs in Europe's top five leagues.",
+  "reportFields": {
+    "games[].competition": {
+      "sides": [{ "name": "string", "rating": "number", "tags": ["string"], "leagueLevel": "string", "opponentQuality": "0-100", "eliteExperience": "number", "notes": "string" }],
+      "independentProbability": "0-1, recorded before odds",
+      "independentLow": "0-1",
+      "independentHigh": "0-1",
+      "favoriteCouldLose": ["string"],
+      "underdogCouldWin": ["string"],
+      "historicalBase": "string"
+    }
+  }
+}
