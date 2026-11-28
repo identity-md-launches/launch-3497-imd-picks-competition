@@ -15,12 +15,32 @@ export const EXAMPLE: { sport: Sport; a: Profile; b: Profile } = {
 /** Debut penalty in rating points, read off the measured debutant-vs-veteran win rate. */
 export const penaltyFrom = (r: Rate) => Math.round(400 * Math.log10((1 - r.rate) / r.rate));
 
-function Side({ sport, p, set, title }: { sport: Sport; p: Profile; set: (p: Profile) => void; title: string }) {
-  const n = (k: keyof Profile, lo: number, hi: number, label: string) => (
+/**
+ * A number input that keeps the typed text, so clearing a field and typing "34" is not clamped
+ * on the first keystroke. The model only sees whole numbers inside [lo, hi]; on blur the field
+ * shows the value the model is using.
+ */
+export function NumField({ label, lo, hi, value, onValue }: { label: string; lo: number; hi: number; value: number; onValue: (v: number) => void }) {
+  const [raw, setRaw] = useState(String(value));
+  useEffect(() => { if (Number(raw) !== value || raw === "") setRaw(String(value)); }, [value]);
+  return (
     <label className="field">
       <span>{label}</span>
-      <input type="number" inputMode="numeric" min={lo} max={hi} value={p[k] as number} onChange={(e) => set({ ...p, [k]: Math.max(lo, Math.min(hi, Number(e.target.value) || 0)) })} />
+      <input type="number" inputMode="numeric" min={lo} max={hi} step={1} value={raw}
+        onChange={(e) => {
+          const t = e.target.value;
+          setRaw(t);
+          const v = Number(t);
+          if (t.trim() !== "" && Number.isInteger(v) && v >= lo && v <= hi) onValue(v);
+        }}
+        onBlur={() => setRaw(String(value))} />
     </label>
+  );
+}
+
+function Side({ sport, p, set, title }: { sport: Sport; p: Profile; set: (p: Profile) => void; title: string }) {
+  const n = (k: keyof Profile, lo: number, hi: number, label: string) => (
+    <NumField key={k} label={label} lo={lo} hi={hi} value={p[k] as number} onValue={(v) => set({ ...p, [k]: v })} />
   );
   const toggle = <T extends string>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   return (
@@ -82,14 +102,16 @@ function Lab({ penalty }: { penalty: number | null }) {
       </div>
       <div className="lab-out">
         <h3>1. Strength of competition</h3>
-        <table className="tbl">
-          <thead><tr><th scope="col">Side</th><th scope="col">Rating</th><th scope="col">Profile</th></tr></thead>
-          <tbody>
-            {[{ p: a, r: m.a }, { p: b, r: m.b }].map(({ p, r }) => (
-              <tr key={p.name + r.rating}><th scope="row">{p.name}</th><td className="num">{Math.round(r.rating)}</td><td>{r.tags.join(", ")}</td></tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="tbl-wrap">
+          <table className="tbl">
+            <thead><tr><th scope="col">Side</th><th scope="col">Rating</th><th scope="col">Profile</th></tr></thead>
+            <tbody>
+              {[{ p: a, r: m.a }, { p: b, r: m.b }].map(({ p, r }) => (
+                <tr key={p.name + r.rating}><th scope="row">{p.name}</th><td className="num">{Math.round(r.rating)}</td><td>{r.tags.join(", ")}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         <details>
           <summary>How each rating was built</summary>
           <div className="lab">
@@ -121,13 +143,15 @@ function Lab({ penalty }: { penalty: number | null }) {
           <label className="field"><span>{b.name} odds</span><input inputMode="decimal" placeholder={fmt === "american" ? "-300" : "1.33"} value={ob} onChange={(e) => setOb(e.target.value)} /></label>
         </div>
         {market && v && vb ? (
-          <table className="tbl">
-            <thead><tr><th scope="col">Side</th><th scope="col">Model</th><th scope="col">Market, margin removed</th><th scope="col">Edge</th><th scope="col">EV per unit</th><th scope="col">Verdict</th></tr></thead>
-            <tbody>
-              <tr><th scope="row">{a.name}</th><td className="num">{pct(m.p)}</td><td className="num">{pct(market.a)}</td><td className="num">{signed(v.edge * 100)} pts</td><td className="num">{signed(v.ev)}</td><td><span className={`badge ${v.bet ? "bet" : "nobet"}`}>{v.bet ? "Bet" : "No bet"}</span></td></tr>
-              <tr><th scope="row">{b.name}</th><td className="num">{pct(1 - m.p)}</td><td className="num">{pct(market.b)}</td><td className="num">{signed(vb.edge * 100)} pts</td><td className="num">{signed(vb.ev)}</td><td><span className={`badge ${vb.bet ? "bet" : "nobet"}`}>{vb.bet ? "Bet" : "No bet"}</span></td></tr>
-            </tbody>
-          </table>
+          <div className="tbl-wrap">
+            <table className="tbl">
+              <thead><tr><th scope="col">Side</th><th scope="col">Model</th><th scope="col">Market, margin removed</th><th scope="col">Edge</th><th scope="col">EV per unit</th><th scope="col">Verdict</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">{a.name}</th><td className="num">{pct(m.p)}</td><td className="num">{pct(market.a)}</td><td className="num">{signed(v.edge * 100)} pts</td><td className="num">{signed(v.ev)}</td><td><span className={`badge ${v.bet ? "bet" : "nobet"}`}>{v.bet ? "Bet" : "No bet"}</span></td></tr>
+                <tr><th scope="row">{b.name}</th><td className="num">{pct(1 - m.p)}</td><td className="num">{pct(market.b)}</td><td className="num">{signed(vb.edge * 100)} pts</td><td className="num">{signed(vb.ev)}</td><td><span className={`badge ${vb.bet ? "bet" : "nobet"}`}>{vb.bet ? "Bet" : "No bet"}</span></td></tr>
+              </tbody>
+            </table>
+          </div>
         ) : <p className="fine">Enter both prices to compare. Leave them empty to keep the call independent.</p>}
         {market && <p className="fine">Bookmaker margin: {pct(market.margin)}. {v?.reason}</p>}
       </div>
@@ -144,32 +168,54 @@ function UfcTable({ u }: { u: UfcResult }) {
     <>
       <h3>UFC: newcomers against veterans</h3>
       <p className="muted">{u.fights.toLocaleString()} completed UFC bouts on ESPN from {u.from} to {u.to}. Bouts from 2017 on are scored ({u.evaluated.toLocaleString()} with a winner); 2014 to 2016 only builds experience counts, so a debutant is a fighter first seen in 2017 or later.</p>
-      <table className="tbl">
-        <thead><tr><th scope="col">Situation</th><th scope="col">Won</th><th scope="col">95% range</th><th scope="col">Bouts</th></tr></thead>
-        <tbody>
-          {[u.debutVsVeteran, u.debutVsMid, u.debutVsDebut, u.vetVsDebut, u.vetSlideVsYounger, u.debutWinnerNext, u.debutLoserNext].map((r) => <RateRow key={r.label} r={r} />)}
-        </tbody>
-      </table>
+      <div className="tbl-wrap">
+        <table className="tbl">
+          <thead><tr><th scope="col">Situation</th><th scope="col">Won</th><th scope="col">95% range</th><th scope="col">Bouts</th></tr></thead>
+          <tbody>
+            {[u.debutVsVeteran, u.debutVsMid, u.debutVsDebut, u.vetVsDebut, u.vetSlideVsYounger, u.debutWinnerNext, u.debutLoserNext].map((r) => <RateRow key={r.label} r={r} />)}
+          </tbody>
+        </table>
+      </div>
+      <h4>Debutant against a veteran, by age gap</h4>
+      <p className="muted">The same debutant-against-veteran bouts, split by the debutant's age minus the veteran's on fight night. Ages come from ESPN birth dates ({u.dobCoverage.known.toLocaleString()} of {u.dobCoverage.fighters.toLocaleString()} fighters); {u.ageKnown.toLocaleString()} of {u.debutVsVeteran.n.toLocaleString()} bouts have both.</p>
+      <div className="tbl-wrap">
+        <table className="tbl">
+          <thead><tr><th scope="col">Situation</th><th scope="col">Won</th><th scope="col">95% range</th><th scope="col">Bouts</th></tr></thead>
+          <tbody>{u.byAgeGap.map((r) => <RateRow key={r.label} r={r} />)}</tbody>
+        </table>
+      </div>
+      <div className="tbl-wrap">
+        <table className="tbl">
+          <thead><tr><th scope="col">Veteran's age</th><th scope="col">Veteran won</th><th scope="col">95% range</th><th scope="col">Bouts</th></tr></thead>
+          <tbody>{u.vetByAge.map((r) => <RateRow key={r.label} r={r} />)}</tbody>
+        </table>
+      </div>
       <h4>Does more UFC experience win?</h4>
-      <table className="tbl">
-        <thead><tr><th scope="col">Experience gap</th><th scope="col">More experienced side won</th><th scope="col">95% range</th><th scope="col">Bouts</th></tr></thead>
-        <tbody>{u.byExpGap.map((r) => <RateRow key={r.label} r={r} />)}</tbody>
-      </table>
+      <div className="tbl-wrap">
+        <table className="tbl">
+          <thead><tr><th scope="col">Experience gap</th><th scope="col">More experienced side won</th><th scope="col">95% range</th><th scope="col">Bouts</th></tr></thead>
+          <tbody>{u.byExpGap.map((r) => <RateRow key={r.label} r={r} />)}</tbody>
+        </table>
+      </div>
       <h4>Out-of-sample check</h4>
       <p className="muted">An Elo rating fitted on 2017 to 2021 picked a debut rating of {u.fit.offset >= 0 ? "+" : ""}{u.fit.offset} points against the pool. Scored on {u.test.n.toLocaleString()} bouts from 2022 on, which the fit never saw:</p>
-      <table className="tbl">
-        <thead><tr><th scope="col">Forecast</th><th scope="col">Brier score</th><th scope="col">Log loss</th></tr></thead>
-        <tbody>
-          <tr><th scope="row">Coin flip</th><td className="num">{u.test.brierCoin.toFixed(4)}</td><td className="num">0.6931</td></tr>
-          <tr><th scope="row">Elo, debut at the pool average</th><td className="num">{u.test.brierZero.toFixed(4)}</td><td className="num">{u.test.logZero.toFixed(4)}</td></tr>
-          <tr><th scope="row">Elo, fitted debut rating</th><td className="num">{u.test.brierFitted.toFixed(4)}</td><td className="num">{u.test.logFitted.toFixed(4)}</td></tr>
-        </tbody>
-      </table>
+      <div className="tbl-wrap">
+        <table className="tbl">
+          <thead><tr><th scope="col">Forecast</th><th scope="col">Brier score</th><th scope="col">Log loss</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Coin flip</th><td className="num">{u.test.brierCoin.toFixed(4)}</td><td className="num">0.6931</td></tr>
+            <tr><th scope="row">Elo, debut at the pool average</th><td className="num">{u.test.brierZero.toFixed(4)}</td><td className="num">{u.test.logZero.toFixed(4)}</td></tr>
+            <tr><th scope="row">Elo, fitted debut rating</th><td className="num">{u.test.brierFitted.toFixed(4)}</td><td className="num">{u.test.logFitted.toFixed(4)}</td></tr>
+          </tbody>
+        </table>
+      </div>
       <h4>Calibration on the test bouts</h4>
-      <table className="tbl">
-        <thead><tr><th scope="col">Favorite's forecast</th><th scope="col">Forecast mean</th><th scope="col">Favorite won</th><th scope="col">Bouts</th></tr></thead>
-        <tbody>{u.test.buckets.map((b) => <tr key={b.lo}><th scope="row">{pct(b.lo)} to {pct(b.hi)}</th><td className="num">{pct(b.predicted)}</td><td className="num">{pct(b.actual)}</td><td className="num">{b.n}</td></tr>)}</tbody>
-      </table>
+      <div className="tbl-wrap">
+        <table className="tbl">
+          <thead><tr><th scope="col">Favorite's forecast</th><th scope="col">Forecast mean</th><th scope="col">Favorite won</th><th scope="col">Bouts</th></tr></thead>
+          <tbody>{u.test.buckets.map((b) => <tr key={b.lo}><th scope="row">{pct(b.lo)} to {pct(b.hi)}</th><td className="num">{pct(b.predicted)}</td><td className="num">{pct(b.actual)}</td><td className="num">{b.n}</td></tr>)}</tbody>
+        </table>
+      </div>
     </>
   );
 }
@@ -180,18 +226,22 @@ function SoccerTable({ s }: { s: SoccerResult }) {
     <>
       <h3>Soccer: promoted clubs</h3>
       <p className="muted">Final ESPN tables, seasons 2015-16 to 2024-25. A club is promoted when it was not in the previous season's table.</p>
-      <table className="tbl">
-        <thead><tr><th scope="col">League</th><th scope="col">Promoted clubs</th><th scope="col">Points per game, promoted</th><th scope="col">Points per game, others</th><th scope="col">Bottom three</th><th scope="col">Top half</th></tr></thead>
-        <tbody>
-          {[...s.rows, s.total].map((r) => <tr key={r.league}><th scope="row">{r.league}</th><td className="num">{r.promoted}</td><td className="num">{ppg(r.ppgPromoted)}</td><td className="num">{ppg(r.ppgOthers)}</td><td className="num">{r.relegated}</td><td className="num">{r.topHalf}</td></tr>)}
-        </tbody>
-      </table>
-      <table className="tbl">
-        <thead><tr><th scope="col">Situation</th><th scope="col">Rate</th><th scope="col">95% range</th><th scope="col">Clubs</th></tr></thead>
-        <tbody>
-          <RateRow r={s.relegationRate} /><RateRow r={s.topHalfRate} /><RateRow r={s.secondSeason.relegatedSecond} />
-        </tbody>
-      </table>
+      <div className="tbl-wrap">
+        <table className="tbl">
+          <thead><tr><th scope="col">League</th><th scope="col">Promoted clubs</th><th scope="col">Points per game, promoted</th><th scope="col">Points per game, others</th><th scope="col">Bottom three</th><th scope="col">Top half</th></tr></thead>
+          <tbody>
+            {[...s.rows, s.total].map((r) => <tr key={r.league}><th scope="row">{r.league}</th><td className="num">{r.promoted}</td><td className="num">{ppg(r.ppgPromoted)}</td><td className="num">{ppg(r.ppgOthers)}</td><td className="num">{r.relegated}</td><td className="num">{r.topHalf}</td></tr>)}
+          </tbody>
+        </table>
+      </div>
+      <div className="tbl-wrap">
+        <table className="tbl">
+          <thead><tr><th scope="col">Situation</th><th scope="col">Rate</th><th scope="col">95% range</th><th scope="col">Clubs</th></tr></thead>
+          <tbody>
+            <RateRow r={s.relegationRate} /><RateRow r={s.topHalfRate} /><RateRow r={s.secondSeason.relegatedSecond} />
+          </tbody>
+        </table>
+      </div>
       <p className="fine">Clubs that survived: {ppg(s.secondSeason.ppgFirst)} points per game in their first season, {ppg(s.secondSeason.ppgSecond)} in the next ({s.secondSeason.n} clubs).</p>
     </>
   );
@@ -210,7 +260,7 @@ export function Intel() {
     <section className="stack">
       <div className="card">
         <h1 className="page-h">Swarm intelligence</h1>
-        <p>A 15-0 record from a small promotion is not a 22-9 UFC record. Every Swarm call now rates opponent quality, league level and elite experience before it reads a single price, and two agents must argue the upset case first.</p>
+        <p>A 15-0 record from a small promotion is not a 22-9 UFC record. Each Swarm job is pointed to a protocol that rates opponent quality, league level and elite experience before reading a price, and has two agents argue the upset case first.</p>
         <ol className="facts">
           <li><b>Rate strength of competition.</b> Record weighted by opponent quality, the step up in league, elite experience, age, durability, cardio, pressure, adversity, technical weaknesses and transferable skills.</li>
           <li><b>Argue the upset.</b> One agent investigates why the favorite could lose, another why the underdog could win, without seeing each other.</li>
@@ -218,7 +268,7 @@ export function Intel() {
           <li><b>Compare and decide.</b> Bet only when expected value clears 3% and the market price sits outside the model's range. Otherwise No bet.</li>
           <li><b>Grade and recalibrate.</b> Every settled call is scored against the bookmaker on the <a href="#/record">track record</a>; the most confident misses are reviewed first.</li>
         </ol>
-        <p className="fine">The full protocol the Swarm follows is published as <a href="./swarm-protocol.json">swarm-protocol.json</a>. Historical tendencies set priors; none of them is treated as a rule.</p>
+        <p className="fine">The protocol each job points the Swarm to is published as <a href="./swarm-protocol.json">swarm-protocol.json</a>. Historical tendencies set priors; none of them is treated as a rule.</p>
       </div>
       <Lab penalty={penalty} />
       <div className="card">
@@ -230,7 +280,7 @@ export function Intel() {
         {soccer && <SoccerTable s={soccer} />}
         <h3>What this data cannot show</h3>
         <ul className="facts">
-          <li>Age and closing odds are not in ESPN's historical bout data, so these tables do not adjust for them. Opponent quality is adjusted only through the Elo pass.</li>
+          <li>Closing odds are not in ESPN's historical bout data, so these tables do not adjust for them. Opponent quality is adjusted only through the Elo pass. Age is split out only for debutants against veterans, and bouts where ESPN lists no birth date are left out of those two tables.</li>
           <li>A fighter returning after three or more years away is counted as a debutant.</li>
           <li>Ranges are 95% Wilson intervals. Where a range crosses 50%, the tendency is not established.</li>
         </ul>

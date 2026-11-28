@@ -1,11 +1,14 @@
 // Rebuilds public/data/history.json from ESPN's public endpoints.
-// Usage: node scripts/fetch-history.mjs
+// Usage: node scripts/fetch-history.mjs            (everything)
+//        node scripts/fetch-history.mjs --dob-only (add fighter birth dates to the existing file)
 // UFC: every completed bout on ESPN's UFC scoreboard, 2014 to 2025.
 // Soccer: final league tables of the five largest European leagues, seasons 2014-15 to 2024-25.
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 
 const SITE = "https://site.api.espn.com/apis/site/v2/sports";
 const STAND = "https://site.api.espn.com/apis/v2/sports";
+const ATHLETE = "https://site.web.api.espn.com/apis/common/v3/sports/mma/ufc/athletes";
+const OUT = new URL("../public/data/history.json", import.meta.url);
 
 async function json(url) {
   for (let i = 0; i < 3; i++) {
@@ -71,16 +74,41 @@ async function soccer() {
   return out;
 }
 
-const [u, s] = await Promise.all([ufc(), soccer()]);
-const data = {
-  source: {
-    ufc: `${SITE}/mma/ufc/scoreboard?dates=YYYY0101-YYYY1231`,
-    soccer: `${STAND}/soccer/{league}/standings?season=YYYY`,
-    fetchedAt: new Date().toISOString(),
-    note: "ESPN public endpoints. Fight rows: [date, fighterA, fighterB, winner index (0, 1, or -1 for draw/no contest), weight class]. Table rows: [teamId, team, rank, played, points, goal difference].",
-  },
-  ufc: u,
-  soccer: s,
-};
-await writeFile(new URL("../public/data/history.json", import.meta.url), JSON.stringify(data));
-console.log("fights", u.fights.length, "fighters", Object.keys(u.names).length, "tables", s.length);
+/** Birth dates from ESPN's athlete endpoint. displayDOB is day/month/year; stored as YYYY-MM-DD. */
+async function dob(ids) {
+  const out = {};
+  let i = 0;
+  const worker = async () => {
+    while (i < ids.length) {
+      const id = ids[i++];
+      const d = (await json(`${ATHLETE}/${id}`))?.athlete?.displayDOB;
+      const m = typeof d === "string" ? d.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/) : null;
+      if (m) out[id] = `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+    }
+  };
+  await Promise.all(Array.from({ length: 12 }, worker));
+  console.log("dob", Object.keys(out).length, "of", ids.length);
+  return out;
+}
+
+const source = (fetchedAt) => ({
+  ufc: `${SITE}/mma/ufc/scoreboard?dates=YYYY0101-YYYY1231`,
+  dob: `${ATHLETE}/{id} (athlete.displayDOB)`,
+  soccer: `${STAND}/soccer/{league}/standings?season=YYYY`,
+  fetchedAt,
+  dobFetchedAt: new Date().toISOString(),
+  note: "ESPN public endpoints. Fight rows: [date, fighterA, fighterB, winner index (0, 1, or -1 for draw/no contest), weight class]. ufc.dob: fighter id to birth date (YYYY-MM-DD), missing where ESPN lists none. Table rows: [teamId, team, rank, played, points, goal difference].",
+});
+
+let data;
+if (process.argv.includes("--dob-only")) {
+  data = JSON.parse(await readFile(OUT, "utf8"));
+  data.ufc.dob = await dob(Object.keys(data.ufc.names));
+  data.source = source(data.source.fetchedAt);
+} else {
+  const [u, s] = await Promise.all([ufc(), soccer()]);
+  u.dob = await dob(Object.keys(u.names));
+  data = { source: source(new Date().toISOString()), ufc: u, soccer: s };
+}
+await writeFile(OUT, JSON.stringify(data));
+console.log("fights", data.ufc.fights.length, "fighters", Object.keys(data.ufc.names).length, "with birth date", Object.keys(data.ufc.dob).length, "tables", data.soccer.length);

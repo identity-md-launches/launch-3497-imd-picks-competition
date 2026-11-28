@@ -5,7 +5,7 @@ import type { GameEvent } from "../src/lib/espn";
 import { clearSlip } from "../src/lib/store";
 import { Games } from "../src/components/Games";
 import { Slip } from "../src/components/Checkout";
-import { Intel } from "../src/pages/Intel";
+import { Intel, NumField } from "../src/pages/Intel";
 import { summarize, type Row } from "../src/pages/Record";
 import history from "../public/data/history.json";
 
@@ -58,6 +58,31 @@ describe("intelligence page", () => {
     expect(screen.getAllByText(/3-0/).length).toBeGreaterThan(0);
     vi.unstubAllGlobals();
   }, 30000);
+});
+
+describe("lab number fields", () => {
+  test("clearing and typing a new age is not clamped on each keystroke", () => {
+    const onValue = vi.fn();
+    render(<NumField label="Age" lo={15} hi={50} value={31} onValue={onValue} />);
+    const input = screen.getByLabelText("Age") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "" } });
+    expect(input.value).toBe("");
+    fireEvent.change(input, { target: { value: "3" } });
+    expect(input.value).toBe("3");
+    expect(onValue).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: "34" } });
+    expect(input.value).toBe("34");
+    expect(onValue).toHaveBeenLastCalledWith(34);
+    fireEvent.change(input, { target: { value: "340" } });
+    expect(onValue).toHaveBeenCalledTimes(1);
+  });
+  test("leaving a field with an out-of-range entry shows the value in use", () => {
+    render(<NumField label="Wins in last 5" lo={0} hi={5} value={3} onValue={() => {}} />);
+    const input = screen.getByLabelText("Wins in last 5") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "12" } });
+    fireEvent.blur(input);
+    expect(input.value).toBe("3");
+  });
 });
 
 describe("public record", () => {

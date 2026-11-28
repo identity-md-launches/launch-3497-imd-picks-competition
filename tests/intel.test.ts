@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import h from "../public/data/history.json";
-import { backtestSoccer, backtestUfc, type History } from "../src/intel/backtest";
+import { ageAt, backtestSoccer, backtestUfc, type History } from "../src/intel/backtest";
 import { brier, devig, impliedFromOdds, wilson } from "../src/intel/calibration";
 import { matchup, rate, verdict } from "../src/intel/soc";
 import { EXAMPLE, penaltyFrom } from "../src/pages/Intel";
@@ -64,6 +64,18 @@ describe("backtest on committed ESPN history", () => {
   });
   test("debut penalty is read from the measured rate", () => {
     expect(penaltyFrom(u.debutVsVeteran)).toBeGreaterThan(0);
+  });
+  test("age split covers the debutant-vs-veteran bouts that have both birth dates", () => {
+    expect(u.dobCoverage.known).toBeGreaterThan(0.9 * u.dobCoverage.fighters);
+    expect(u.ageKnown).toBeGreaterThan(0.8 * u.debutVsVeteran.n);
+    expect(u.ageKnown).toBeLessThanOrEqual(u.debutVsVeteran.n);
+    // Half-open bins: every bout with both ages lands in exactly one bin of each split.
+    expect(u.byAgeGap.reduce((t, r) => t + r.n, 0)).toBe(u.ageKnown);
+    expect(u.vetByAge.reduce((t, r) => t + r.n, 0)).toBe(u.ageKnown);
+  });
+  test("age at fight time is measured from the ESPN birth date", () => {
+    expect(ageAt("1982-03-20", "2017-03-20")).toBeCloseTo(35, 1);
+    expect(ageAt(undefined, "2017-03-20")).toBeNull();
   });
   test("promoted clubs score fewer points per game", () => {
     expect(s.total.promoted).toBeGreaterThan(100);

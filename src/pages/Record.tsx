@@ -76,21 +76,23 @@ export function Record({ deployment }: { deployment: Deployment }) {
       <div className="card">
         <h2>Swarm against the bookmaker</h2>
         <p className="muted">The same graded calls scored twice: once with the Swarm's probability, once with the probability implied by the odds it was offered. Lower Brier score is better; 0.25 is a coin flip.</p>
-        <table className="tbl">
-          <thead><tr><th scope="col">Measure</th><th scope="col">Swarm</th><th scope="col">Bookmaker</th></tr></thead>
-          <tbody>
-            <tr><th scope="row">Brier score</th><td className="num">{f3(s.swarmBrier)}</td><td className="num">{f3(s.bookBrier)}</td></tr>
-            <tr><th scope="row">Calls with both probabilities</th><td className="num">{s.compared}</td><td className="num">{s.compared}</td></tr>
-            {s.swarmBuckets.map((b, i) => (
-              <tr key={i}><th scope="row">Said {pct(b.lo)} to {pct(b.hi)}</th><td className="num">{pct(b.actual)} won of {b.n}</td><td className="num">{s.bookBuckets[i] ? `${pct(s.bookBuckets[i].actual)} won of ${s.bookBuckets[i].n}` : "n/a"}</td></tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="tbl-wrap">
+          <table className="tbl">
+            <thead><tr><th scope="col">Measure</th><th scope="col">Swarm</th><th scope="col">Bookmaker</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Brier score</th><td className="num">{f3(s.swarmBrier)}</td><td className="num">{f3(s.bookBrier)}</td></tr>
+              <tr><th scope="row">Calls with both probabilities</th><td className="num">{s.compared}</td><td className="num">{s.compared}</td></tr>
+              {s.swarmBuckets.map((b, i) => (
+                <tr key={i}><th scope="row">Said {pct(b.lo)} to {pct(b.hi)}</th><td className="num">{pct(b.actual)} won of {b.n}</td><td className="num">{s.bookBuckets[i] ? `${pct(s.bookBuckets[i].actual)} won of ${s.bookBuckets[i].n}` : "n/a"}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         {s.compared === 0 && <p className="fine">No graded call has both probabilities yet, so nothing is compared.</p>}
       </div>
       <div className="card">
         <h2>Failure review</h2>
-        <p className="muted">The most confident calls that lost, first. Each one is fed back to the calibration auditor before the next job.</p>
+        <p className="muted">The most confident calls that lost, first.</p>
         {s.failures.length ? (
           <ol className="ledger">{s.failures.map((r) => <li key={r.id}><span>{r.label}</span><span>{r.selection} at {r.swarmP === null ? "n/a" : pct(r.swarmP)}</span><span className="badge loss">Lost</span></li>)}</ol>
         ) : <p className="fine">No losing graded calls yet.</p>}

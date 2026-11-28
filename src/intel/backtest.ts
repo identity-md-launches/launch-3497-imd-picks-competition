@@ -5,8 +5,9 @@
 import { brier, buckets, logLoss, wilson, type Bucket, type Scored } from "./calibration";
 
 export type History = {
-  source: { ufc: string; soccer: string; fetchedAt: string; note: string };
-  ufc: { names: Record<string, string>; fights: [string, string, string, number, string][] };
+  source: { ufc: string; dob?: string; soccer: string; fetchedAt: string; dobFetchedAt?: string; note: string };
+  /** dob: fighter id to ESPN birth date (YYYY-MM-DD); fighters ESPN lists without one are absent. */
+  ufc: { names: Record<string, string>; fights: [string, string, string, number, string][]; dob?: Record<string, string> };
   soccer: { league: string; name: string; season: number; teams: [string, string, number, number, number, number][] }[];
 };
 
@@ -15,6 +16,9 @@ const rateOf = (label: string, wins: number, n: number): Rate => ({ label, wins,
 
 const BURN_IN = "2017-01-01";
 const TEST_FROM = "2022-01-01";
+const YEAR_MS = 365.2425 * 864e5;
+/** Age in years on the bout date, or null when ESPN has no birth date. */
+export const ageAt = (dob: string | undefined, date: string) => (dob ? (Date.parse(date) - Date.parse(dob)) / YEAR_MS : null);
 type Fighter = { fights: number; results: boolean[]; elo: number; first: string };
 
 /** Runs a chronological Elo pass. Debutants start at 1500 + offset. Returns test-period forecasts. */
@@ -45,6 +49,10 @@ export type UfcResult = {
   fights: number; evaluated: number; from: string; to: string;
   debutVsVeteran: Rate; debutVsMid: Rate; debutVsDebut: Rate; vetSlideVsYounger: Rate; vetVsDebut: Rate;
   debutWinnerNext: Rate; debutLoserNext: Rate; byExpGap: Rate[];
+  /** Debutant against a veteran (5+ UFC fights), split by the debutant's age minus the veteran's. */
+  byAgeGap: Rate[]; ageKnown: number; dobCoverage: { known: number; fighters: number };
+  /** Veteran (5+ UFC fights) against a debutant, split by the veteran's age. */
+  vetByAge: Rate[];
   fit: { offset: number; trainLogLoss: number; grid: { offset: number; logLoss: number }[] };
   test: { n: number; brierFitted: number; brierZero: number; brierCoin: number; logFitted: number; logZero: number; buckets: Bucket[]; debutBuckets: Bucket[] };
 };
@@ -58,6 +66,21 @@ export function backtestUfc(h: History): UfcResult {
     { label: "More experienced by 8 to 15", lo: 8, hi: 15, k: 0, n: 0 },
     { label: "More experienced by 16 or more", lo: 16, hi: 999, k: 0, n: 0 },
   ];
+  const ageBins = [
+    { label: "Debutant 6 or more years younger", lo: -99, hi: -6, k: 0, n: 0 },
+    { label: "Debutant 2 to 6 years younger", lo: -6, hi: -2, k: 0, n: 0 },
+    { label: "Within 2 years of each other", lo: -2, hi: 2, k: 0, n: 0 },
+    { label: "Debutant 2 or more years older", lo: 2, hi: 99, k: 0, n: 0 },
+  ];
+  const vetAgeBins = [
+    { label: "Veteran under 30 against a debutant", lo: 0, hi: 30, k: 0, n: 0 },
+    { label: "Veteran 30 to 34 against a debutant", lo: 30, hi: 35, k: 0, n: 0 },
+    { label: "Veteran 35 or older against a debutant", lo: 35, hi: 99, k: 0, n: 0 },
+  ];
+  // Half-open bins [lo, hi) so a gap of exactly 2 or -6 years lands in one bin only.
+  const inBin = (x: number, g: { lo: number; hi: number }) => x >= g.lo && x < g.hi;
+  const dob = h.ufc.dob ?? {};
+  let ageKnown = 0;
   const debutResult = new Map<string, boolean>();
   let evaluated = 0;
   const fights = h.ufc.fights;
@@ -72,7 +95,17 @@ export function backtestUfc(h: History): UfcResult {
       for (const [X, Y, won, id] of sides) {
         const xDebut = X.fights === 0 && X.first >= BURN_IN;
         const yDebut = Y.fights === 0 && Y.first >= BURN_IN;
-        if (xDebut && Y.fights >= 5) { c.dv[1]++; if (won) c.dv[0]++; }
+        if (xDebut && Y.fights >= 5) {
+          c.dv[1]++;
+          if (won) c.dv[0]++;
+          const ax = ageAt(dob[id], d);
+          const ay = ageAt(dob[id === a ? b : a], d);
+          if (ax !== null && ay !== null) {
+            ageKnown++;
+            for (const g of ageBins) if (inBin(ax - ay, g)) { g.n++; if (won) g.k++; }
+            for (const g of vetAgeBins) if (inBin(ay, g)) { g.n++; if (!won) g.k++; }
+          }
+        }
         if (xDebut && Y.fights >= 1 && Y.fights <= 4) { c.dm[1]++; if (won) c.dm[0]++; }
         if (xDebut && yDebut && id === a) { c.dd[1]++; if (won) c.dd[0]++; }
         if (X.fights >= 10 && yDebut) { c.vd[1]++; if (won) c.vd[0]++; }
@@ -116,6 +149,10 @@ export function backtestUfc(h: History): UfcResult {
     debutWinnerNext: rateOf("Won their debut: second UFC fight", c.dwn[0], c.dwn[1]),
     debutLoserNext: rateOf("Lost their debut: second UFC fight", c.dln[0], c.dln[1]),
     byExpGap: gapBins.map((g) => rateOf(g.label, g.k, g.n)),
+    byAgeGap: ageBins.map((g) => rateOf(g.label, g.k, g.n)),
+    vetByAge: vetAgeBins.map((g) => rateOf(g.label, g.k, g.n)),
+    ageKnown,
+    dobCoverage: { known: Object.keys(h.ufc.names).filter((id) => dob[id]).length, fighters: Object.keys(h.ufc.names).length },
     fit: { offset: best.offset, trainLogLoss: best.logLoss, grid },
     test: {
       n: fitted.length,
